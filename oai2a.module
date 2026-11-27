@@ -2470,7 +2470,7 @@ function _oai2a_generate_metadata($metadataNode, $object, $solr_doc, $prefix, $s
 function _oai2a_map_type_to_driver($type_string) {
     $t = strtolower($type_string);
     if (strpos($t, 'article') !== false) return 'info:eu-repo/semantics/article';
-    if (strpos($t, 'thesis') !== false) {
+    if (strpos($t, 'thesis') !== false || strpos($t, 'dissertation') !== false) {
         if (strpos($t, 'bachelor') !== false) return 'info:eu-repo/semantics/bachelorThesis';
         if (strpos($t, 'master') !== false) return 'info:eu-repo/semantics/masterThesis';
         return 'info:eu-repo/semantics/doctoralThesis';
@@ -2480,10 +2480,12 @@ function _oai2a_map_type_to_driver($type_string) {
         return 'info:eu-repo/semantics/book';
     }
     if (strpos($t, 'report') !== false) return 'info:eu-repo/semantics/report';
-    if (strpos($t, 'conference') !== false) return 'info:eu-repo/semantics/conferenceObject';
+    if (strpos($t, 'conference') !== false || strpos($t, 'proceedings') !== false) return 'info:eu-repo/semantics/conferenceObject';
     if (strpos($t, 'review') !== false) return 'info:eu-repo/semantics/review';
     if (strpos($t, 'lecture') !== false) return 'info:eu-repo/semantics/lecture';
-    return null;
+    // DRIVER requires a publication type on every record; genres without a DRIVER
+    // equivalent (Brochure, Magazine Issue, Journal Issue, ...) get 'other'.
+    return 'info:eu-repo/semantics/other';
 }
 
 /**
