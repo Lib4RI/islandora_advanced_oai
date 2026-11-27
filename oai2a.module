@@ -2230,6 +2230,9 @@ function _oai2a_generate_metadata($metadataNode, $object, $solr_doc, $prefix, $s
         $type_uri = 'http://purl.org/coar/resource_type/c_2f33'; $type_text = 'book';
     } elseif (strpos($genre, 'report') !== false) {
         $type_uri = 'http://purl.org/coar/resource_type/c_93fc'; $type_text = 'report';
+    } elseif (strpos($genre, 'conference proceedings') !== false) {
+        // The whole proceedings volume, not a paper in it.
+        $type_uri = 'http://purl.org/coar/resource_type/c_f744'; $type_text = 'conference proceedings';
     } elseif (strpos($genre, 'conference') !== false || strpos($genre, 'proceedings') !== false) {
         $type_uri = 'http://purl.org/coar/resource_type/c_5794'; $type_text = 'conference paper';
     } elseif (strpos($genre, 'preprint') !== false) {
@@ -2239,6 +2242,10 @@ function _oai2a_generate_metadata($metadataNode, $object, $solr_doc, $prefix, $s
     } elseif (strpos($genre, 'magazine issue') !== false || strpos($genre, 'journal issue') !== false) {
         // A whole issue, not an article in it.
         $type_uri = 'http://purl.org/coar/resource_type/c_2659'; $type_text = 'periodical';
+    } elseif (strpos($genre, 'newspaper') !== false || strpos($genre, 'magazine article') !== false) {
+        // OpenAIRE v4 has no newspaper/magazine article type; contribution to journal
+        // is the closest allowed COAR term.
+        $type_uri = 'http://purl.org/coar/resource_type/c_3e5a'; $type_text = 'contribution to journal';
     } elseif (strpos($genre, 'brochure') !== false) {
         $type_uri = 'http://purl.org/coar/resource_type/c_1843'; $type_text = 'other';
     }
