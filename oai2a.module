@@ -204,6 +204,18 @@ function oai2a_request_handler($institute = 'all') {
      return;
   }
 
+  // Argument validation per OAI-PMH 2.0 (section 3.6), the same for all verbs, so that
+  // ListRecords/ListIdentifiers/GetRecord answer bad input with the proper error code
+  // instead of silently returning records (unknown metadataPrefix, invalid dates,
+  // unknown arguments).
+  $arg_error = _oai2a_validate_arguments($verb, $params);
+  if ($arg_error) {
+     $error = $xml->addChild('error', $arg_error[1]);
+     $error->addAttribute('code', $arg_error[0]);
+     _oai2a_output($xml, false);
+     return;
+  }
+
   try {
     switch ($verb) {
       case 'Identify':
@@ -242,6 +254,85 @@ function oai2a_request_handler($institute = 'all') {
   }
 
   _oai2a_output($xml, $should_cache ? $cache_key : false);
+}
+
+/**
+ * Checks the request arguments against OAI-PMH 2.0 section 3.6 / 4.
+ *
+ * Returns array(error_code, message) or NULL when the arguments are fine.
+ * Unknown verbs are left to the verb switch (badVerb).
+ */
+function _oai2a_validate_arguments($verb, $params) {
+  $allowed = array(
+    'Identify'            => array('required' => array(), 'optional' => array()),
+    'ListMetadataFormats' => array('required' => array(), 'optional' => array('identifier')),
+    'ListSets'            => array('required' => array(), 'optional' => array('resumptionToken')),
+    'GetRecord'           => array('required' => array('identifier', 'metadataPrefix'), 'optional' => array()),
+    'ListIdentifiers'     => array('required' => array('metadataPrefix'), 'optional' => array('from', 'until', 'set', 'resumptionToken')),
+    'ListRecords'         => array('required' => array('metadataPrefix'), 'optional' => array('from', 'until', 'set', 'resumptionToken')),
+  );
+  if (!isset($allowed[$verb])) return NULL;
+
+  // 'q' is Drupal's internal path parameter, not an OAI argument.
+  $args = $params;
+  unset($args['verb'], $args['q']);
+
+  foreach ($args as $name => $value) {
+    if (!in_array($name, array_merge($allowed[$verb]['required'], $allowed[$verb]['optional']), TRUE)) {
+      return array('badArgument', 'Illegal argument: ' . $name);
+    }
+    if (is_array($value)) {
+      return array('badArgument', 'Repeated argument: ' . $name);
+    }
+  }
+
+  // resumptionToken is an exclusive argument.
+  if (isset($args['resumptionToken'])) {
+    if (count($args) > 1) {
+      return array('badArgument', 'resumptionToken is an exclusive argument.');
+    }
+    return NULL;
+  }
+
+  foreach ($allowed[$verb]['required'] as $name) {
+    if (!isset($args[$name]) || $args[$name] === '') {
+      return array('badArgument', 'Missing required argument: ' . $name);
+    }
+  }
+
+  if (isset($args['metadataPrefix'])
+      && !in_array($args['metadataPrefix'], array('oai_dc', 'oai_openaire', 'oai_qdc', 'mods'), TRUE)) {
+    return array('cannotDisseminateFormat', 'The metadataPrefix is not supported.');
+  }
+
+  // from/until: YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ, a real calendar date, same
+  // granularity for both, and from <= until.
+  $granularity = array();
+  foreach (array('from', 'until') as $name) {
+    if (!isset($args[$name])) continue;
+    $v = $args[$name];
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m)) {
+      $granularity[$name] = 'day';
+    }
+    elseif (preg_match('/^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/', $v, $m)) {
+      $granularity[$name] = 'seconds';
+    }
+    else {
+      return array('badArgument', 'Invalid ' . $name . ' date format.');
+    }
+    if (!checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+      return array('badArgument', 'Invalid ' . $name . ' date.');
+    }
+  }
+  if (count($granularity) == 2) {
+    if ($granularity['from'] !== $granularity['until']) {
+      return array('badArgument', 'from and until must have the same granularity.');
+    }
+    if (strcmp($args['from'], $args['until']) > 0) {
+      return array('badArgument', 'from date cannot be later than until date.');
+    }
+  }
+  return NULL;
 }
 
 /**
