@@ -2481,6 +2481,8 @@ function _oai2a_generate_metadata($metadataNode, $object, $solr_doc, $prefix, $s
  */
 function _oai2a_map_type_to_driver($type_string) {
     $t = strtolower($type_string);
+    // Checked before 'article': Newspaper or Magazine Article is not a journal article.
+    if (strpos($t, 'newspaper') !== false || strpos($t, 'magazine article') !== false) return 'info:eu-repo/semantics/contributionToPeriodical';
     if (strpos($t, 'article') !== false) return 'info:eu-repo/semantics/article';
     if (strpos($t, 'thesis') !== false || strpos($t, 'dissertation') !== false) {
         if (strpos($t, 'bachelor') !== false) return 'info:eu-repo/semantics/bachelorThesis';
