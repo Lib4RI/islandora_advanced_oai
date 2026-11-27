@@ -2236,6 +2236,11 @@ function _oai2a_generate_metadata($metadataNode, $object, $solr_doc, $prefix, $s
         $type_uri = 'http://purl.org/coar/resource_type/c_816b'; $type_text = 'preprint';
     } elseif (strpos($genre, 'review') !== false) {
         $type_uri = 'http://purl.org/coar/resource_type/c_dcae04bc'; $type_text = 'review article';
+    } elseif (strpos($genre, 'magazine issue') !== false || strpos($genre, 'journal issue') !== false) {
+        // A whole issue, not an article in it.
+        $type_uri = 'http://purl.org/coar/resource_type/c_2659'; $type_text = 'periodical';
+    } elseif (strpos($genre, 'brochure') !== false) {
+        $type_uri = 'http://purl.org/coar/resource_type/c_1843'; $type_text = 'other';
     }
     $rt = _oai2a_add_oaire_child($resource, 'resourceType', $type_text);
     $rt->addAttribute('resourceTypeGeneral', 'literature');
