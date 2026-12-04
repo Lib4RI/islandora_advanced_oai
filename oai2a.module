@@ -172,18 +172,6 @@ function oai2a_request_handler($institute = 'all') {
     $params = drupal_get_query_parameters();
   }
 
-  // --- CACHING READ ---
-  // Only hash the defined OAI-PMH parameters to prevent cache flooding via arbitrary query vars.
-  $oai_params = array_intersect_key($params, array_flip(array('verb', 'metadataPrefix', 'from', 'until', 'set', 'identifier', 'resumptionToken')));
-  $cache_key = 'oai2a:' . $institute . ':' . md5(serialize($oai_params));
-  $cache = cache_get($cache_key, 'cache');
-
-  // If a valid cache entry exists, return it immediately.
-  if ($cache && !empty($cache->data) && time() < $cache->expire) {
-      echo $cache->data;
-      drupal_exit();
-  }
-
   $verb = isset($params['verb']) ? $params['verb'] : '';
 
   // Initialize the XML response structure
@@ -208,12 +196,26 @@ function oai2a_request_handler($institute = 'all') {
   // ListRecords/ListIdentifiers/GetRecord answer bad input with the proper error code
   // instead of silently returning records (unknown metadataPrefix, invalid dates,
   // unknown arguments).
-  $arg_error = _oai2a_validate_arguments($verb, $params);
+  // Runs before the cache lookup: the cache key ignores unknown arguments, so a
+  // request with an illegal argument would otherwise get a cached valid answer.
+  $arg_error = _oai2a_validate_arguments($verb, $params, _oai2a_raw_argument_names());
   if ($arg_error) {
      $error = $xml->addChild('error', $arg_error[1]);
      $error->addAttribute('code', $arg_error[0]);
      _oai2a_output($xml, false);
      return;
+  }
+
+  // --- CACHING READ ---
+  // Only hash the defined OAI-PMH parameters to prevent cache flooding via arbitrary query vars.
+  $oai_params = array_intersect_key($params, array_flip(array('verb', 'metadataPrefix', 'from', 'until', 'set', 'identifier', 'resumptionToken')));
+  $cache_key = 'oai2a:' . $institute . ':' . md5(serialize($oai_params));
+  $cache = cache_get($cache_key, 'cache');
+
+  // If a valid cache entry exists, return it immediately.
+  if ($cache && !empty($cache->data) && time() < $cache->expire) {
+      echo $cache->data;
+      drupal_exit();
   }
 
   try {
@@ -262,7 +264,7 @@ function oai2a_request_handler($institute = 'all') {
  * Returns array(error_code, message) or NULL when the arguments are fine.
  * Unknown verbs are left to the verb switch (badVerb).
  */
-function _oai2a_validate_arguments($verb, $params) {
+function _oai2a_validate_arguments($verb, $params, $raw_names = array()) {
   $allowed = array(
     'Identify'            => array('required' => array(), 'optional' => array()),
     'ListMetadataFormats' => array('required' => array(), 'optional' => array('identifier')),
@@ -276,6 +278,17 @@ function _oai2a_validate_arguments($verb, $params) {
   // 'q' is Drupal's internal path parameter, not an OAI argument.
   $args = $params;
   unset($args['verb'], $args['q']);
+
+  // PHP keeps only the last value of a repeated argument (a=1&a=2), so
+  // repetitions are detected on the raw argument names.
+  $seen = array();
+  foreach ($raw_names as $name) {
+    if ($name === 'q') continue;
+    if (isset($seen[$name])) {
+      return array('badArgument', 'Repeated argument: ' . $name);
+    }
+    $seen[$name] = TRUE;
+  }
 
   foreach ($args as $name => $value) {
     if (!in_array($name, array_merge($allowed[$verb]['required'], $allowed[$verb]['optional']), TRUE)) {
@@ -333,6 +346,25 @@ function _oai2a_validate_arguments($verb, $params) {
     }
   }
   return NULL;
+}
+
+/**
+ * Returns the argument names of the request as sent, repetitions included.
+ */
+function _oai2a_raw_argument_names() {
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $raw = file_get_contents('php://input');
+  }
+  else {
+    $raw = isset($_SERVER['QUERY_STRING']) ? $_SERVER['QUERY_STRING'] : '';
+  }
+  $names = array();
+  foreach (explode('&', (string) $raw) as $pair) {
+    if ($pair === '') continue;
+    $parts = explode('=', $pair, 2);
+    $names[] = urldecode($parts[0]);
+  }
+  return $names;
 }
 
 /**
