@@ -1795,14 +1795,19 @@ function _oai2a_generate_metadata($metadataNode, $object, $solr_doc, $prefix, $s
         $v = trim((string)$tor);
         if ($v !== '') $oai_dc->addChild('dc:type', htmlspecialchars(ucfirst($v)), $dc_ns);
     }
+    $has_driver_type = false;
     foreach ($mods_xml->xpath('//mods:genre') as $type) {
         $type_str = trim((string)$type);
         if ($type_str === '') continue;
         $oai_dc->addChild('dc:type', htmlspecialchars($type_str), $dc_ns);
         $driver_type = _oai2a_map_type_to_driver($type_str);
-        if ($driver_type)
+        if ($driver_type) {
             $oai_dc->addChild('dc:type', $driver_type, $dc_ns);
+            $has_driver_type = true;
+        }
     }
+    // DRIVER requires a publication type on every record, also when MODS has no genre.
+    if (!$has_driver_type) $oai_dc->addChild('dc:type', 'info:eu-repo/semantics/other', $dc_ns);
     foreach ($mods_xml->xpath('//mods:physicalDescription/mods:internetMediaType') as $fmt) {
         $v = trim((string)$fmt);
         if ($v !== '') $oai_dc->addChild('dc:format', htmlspecialchars($v), $dc_ns);
@@ -2001,13 +2006,19 @@ function _oai2a_generate_metadata($metadataNode, $object, $solr_doc, $prefix, $s
         $v = trim((string)$tor);
         if ($v !== '') $qdc->addChild('dc:type', htmlspecialchars(ucfirst($v)), $dc_ns);
     }
+    $has_driver_type = false;
     foreach ($mods_xml->xpath('//mods:genre') as $type) {
         $type_str = trim((string)$type);
         if ($type_str === '') continue;
         $qdc->addChild('dc:type', htmlspecialchars($type_str), $dc_ns);
         $driver_type = _oai2a_map_type_to_driver($type_str);
-        if ($driver_type) $qdc->addChild('dc:type', $driver_type, $dc_ns);
+        if ($driver_type) {
+            $qdc->addChild('dc:type', $driver_type, $dc_ns);
+            $has_driver_type = true;
+        }
     }
+    // DRIVER requires a publication type on every record, also when MODS has no genre.
+    if (!$has_driver_type) $qdc->addChild('dc:type', 'info:eu-repo/semantics/other', $dc_ns);
 
     // Identifier (PID)
     $qdc->addChild('dc:identifier', htmlspecialchars($object->id), $dc_ns);
@@ -2280,6 +2291,8 @@ function _oai2a_generate_metadata($metadataNode, $object, $solr_doc, $prefix, $s
         $type_uri = 'http://purl.org/coar/resource_type/c_3e5a'; $type_text = 'contribution to journal';
     } elseif (strpos($genre, 'brochure') !== false) {
         $type_uri = 'http://purl.org/coar/resource_type/c_1843'; $type_text = 'other';
+    } elseif (strpos($genre, 'patent') !== false) {
+        $type_uri = 'http://purl.org/coar/resource_type/c_15cd'; $type_text = 'patent';
     }
     $rt = _oai2a_add_oaire_child($resource, 'resourceType', $type_text);
     $rt->addAttribute('resourceTypeGeneral', 'literature');
@@ -2529,6 +2542,7 @@ function _oai2a_map_type_to_driver($type_string) {
     if (strpos($t, 'conference') !== false || strpos($t, 'proceedings') !== false) return 'info:eu-repo/semantics/conferenceObject';
     if (strpos($t, 'review') !== false) return 'info:eu-repo/semantics/review';
     if (strpos($t, 'lecture') !== false) return 'info:eu-repo/semantics/lecture';
+    if (strpos($t, 'patent') !== false) return 'info:eu-repo/semantics/patent';
     // DRIVER requires a publication type on every record; genres without a DRIVER
     // equivalent (Brochure, Magazine Issue, Journal Issue, ...) get 'other'.
     return 'info:eu-repo/semantics/other';
